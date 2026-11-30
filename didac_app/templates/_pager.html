@@ -1,6 +1,6 @@
-{# Page controls under a long list. Needs `pg` (from pager.paginate); `key` names the page parameter when a page has several lists. #}
+{# Page controls under a long list (and above it when `top` is set). Needs `pg` (from pager.paginate); `key` names the page parameter when a page has several lists. #}
 {% set key = key or 'page' %}
-<div class="pager" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--line);background:var(--head)">
+<div class="pager" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;border-{{ 'bottom' if top else 'top' }}:1px solid var(--line);background:var(--head)">
   <span class="hint" style="color:var(--mut)">{% if pg.total %}Showing {{ pg.first }}–{{ pg.last }} of {{ pg.total }}{% else %}Nothing to show{% endif %}</span>
   {% if pg.pages > 1 %}
   <nav aria-label="Pages" style="display:flex;gap:6px;flex-wrap:wrap">
@@ -12,8 +12,8 @@
   {% if not nosize %}
   <form method="get" style="display:flex;align-items:center;gap:8px;margin:0;color:var(--mut)">
     {% for k, v in request.args.items() if k not in ('per', key) %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-    <label for="per-{{ key }}">Rows per page</label>
-    <select id="per-{{ key }}" name="per" onchange="this.form.submit()" style="height:34px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--surf)">{% for n in (10, 25, 50, 100) %}<option {{ 'selected' if n == pg.per }}>{{ n }}</option>{% endfor %}</select>
+    <label for="per-{{ key }}{{ '-top' if top }}">Rows per page</label>
+    <select id="per-{{ key }}{{ '-top' if top }}" name="per" onchange="this.form.submit()" style="height:34px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--surf)">{% for n in (10, 25, 50, 100) %}<option {{ 'selected' if n == pg.per }}>{{ n }}</option>{% endfor %}</select>
   </form>
   {% endif %}
 </div>

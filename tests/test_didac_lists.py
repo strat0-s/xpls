@@ -274,3 +274,13 @@ def test_export_for_campaign_has_only_checked_leads_one_row_per_mobile_number(st
     body = client.get("/export/campaign.csv")
     assert body.headers["Content-Disposition"].startswith("attachment; filename=\"bird-campaign-contacts-")
     assert body.data.decode().splitlines() == ["display name,first name,last name,phone,email", "Asha Rao,Asha Rao,,+919845011111,asha@example.com", "Educator,,,+919845022222,"]
+
+
+def test_rows_per_page_is_above_the_leads_list_as_well_as_below(store):
+    for i in range(12):
+        store.create_lead(flows.Lead(name=f"Person {i:02d}", export_checked="Yes", phone=f"+9198450{i:05d}"))
+    client = app.test_client()
+    for url in ("/dashboard?per=10", "/export?per=10"):
+        page = client.get(url).data.decode()
+        assert page.count("Rows per page") == 2 and 'id="per-page-top"' in page and 'id="per-page"' in page, url
+        assert page.index('id="per-page-top"') < page.index("Person 11" if url == "/dashboard?per=10" else "<tbody")

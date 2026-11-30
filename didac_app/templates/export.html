@@ -42,7 +42,7 @@
 <section class="card panel">
   <div class="sum"><b>{{ rows|length }}</b> lead{{ '' if rows|length == 1 else 's' }} in the file ({{ orgs }} organisation{{ '' if orgs == 1 else 's' }}).</div>
   {% if rows %}
-  <div class="card"><div class="scroll"><table>
+  <div class="card">{% with top = true %}{% include "_pager.html" %}{% endwith %}<div class="scroll"><table>
     <thead><tr><th class="tick" scope="col"><input type="checkbox" id="page" aria-label="Tick or untick all leads"></th>{% for c in columns %}<th scope="col" class="{{ 'first' if loop.first }}">{{ labels[c] }}</th>{% endfor %}</tr></thead>
     <tbody>{% for lid, row in pg['items'] %}<tr data-id="{{ lid }}"><td class="tick"><input type="checkbox" class="pick-one" value="{{ lid }}" aria-label="Include {{ row['name'] or 'this lead' }}" checked></td>{% for c in columns %}<td class="{{ 'first' if loop.first }} {{ 'no' if not row[c] }}" title="{{ row[c] }}">{{ row[c] or '–' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
   </table></div>{% include "_pager.html" %}</div>

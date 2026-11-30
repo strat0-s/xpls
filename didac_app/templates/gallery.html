@@ -96,6 +96,7 @@
 <section class="card">
 {% if pg.total %}
 {% set play = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>' %}
+{% with top = true %}{% include "_pager.html" %}{% endwith %}
 {% set chat = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' %}
 <div class="scroll"><div class="grid">
   <div class="hd"><span>Scan</span><span>Name</span><span>Event</span><span>Type</span><span>Priority</span><span>Captured by</span><span>Lead owner</span><span>Captured</span></div>
