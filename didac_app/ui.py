@@ -9,7 +9,7 @@ from pathlib import Path
 
 from flask import Response, abort, flash, g, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 
-from didac_app import auth, campaign, dupes, flows, followup, orbit
+from didac_app import auth, campaign, flows, followup, orbit
 from didac_app.dedupe import FILLABLE, find_duplicate, fold
 from didac_app.media import suffix_for
 from didac_app.models import NOT_SCANNED, Lead
@@ -65,8 +65,7 @@ def register(app, get_store, get_config) -> None:
     def inject_globals():
         return {"user": g.get("user"), "csrf_token": csrf_token, "reader": get_store().reader_status() if g.get("user") else None,  # drives the reading-problem banner
                 "live_event": get_store().live_event() if g.get("user") else None,  # shown at the top of the sidebar
-                "dup_reviewers": dupes.reviewers(get_store()) if g.get("user") else set(),
-                "list_url": session["list"] if session.get("list", "").startswith(("/dashboard", "/?")) or session.get("list") == "/" else ""}  # staff who were given the Duplicate review page
+                "list_url": session["list"] if session.get("list", "").startswith(("/dashboard", "/?")) or session.get("list") == "/" else ""}
 
     @app.template_global()
     def page_url(number: int, key: str = "page") -> str:

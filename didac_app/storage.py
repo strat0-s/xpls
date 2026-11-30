@@ -693,18 +693,6 @@ class LeadStore:
         with self.connect() as conn:
             conn.execute("INSERT INTO reply_flags (lead_id) VALUES (%s) ON CONFLICT (lead_id) DO UPDATE SET at = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')", (lead_id,))
 
-    def dup_reviews(self) -> dict[int, dict]:
-        with self.connect() as conn:
-            return {row["lead_id"]: row for row in conn.execute("SELECT * FROM dup_reviews")}
-
-    def save_dup_review(self, lead_id: int, verdict: str, matches: list[int], note: str, by: str) -> None:
-        with self.connect() as conn:
-            if not (verdict or matches or note):
-                conn.execute("DELETE FROM dup_reviews WHERE lead_id = %s", (lead_id,))
-                return
-            conn.execute(f"INSERT INTO dup_reviews (lead_id, verdict, matches, note, reviewed_by) VALUES (%s, %s, %s, %s, %s) ON CONFLICT (lead_id) DO UPDATE SET verdict = EXCLUDED.verdict, matches = EXCLUDED.matches, note = EXCLUDED.note, reviewed_by = EXCLUDED.reviewed_by, at = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')",
-                         (lead_id, verdict, ",".join(str(i) for i in matches), note, by))
-
     def clear_reply(self, lead_id: int) -> None:
         with self.connect() as conn:
             conn.execute("DELETE FROM reply_flags WHERE lead_id = %s", (lead_id,))
