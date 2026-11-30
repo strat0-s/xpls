@@ -284,3 +284,8 @@ def test_rows_per_page_is_above_the_leads_list_as_well_as_below(store):
         page = client.get(url).data.decode()
         assert page.count("Rows per page") == 2 and 'id="per-page-top"' in page and 'id="per-page"' in page, url
         assert page.index('id="per-page-top"') < page.index("Person 11" if url == "/dashboard?per=10" else "<tbody")
+
+
+def test_sidebar_has_a_collapse_button_and_remembers_it(store):
+    page = app.test_client().get("/dashboard").data.decode()
+    assert 'id="rail-btn"' in page and "localStorage.getItem('rail')" in page
