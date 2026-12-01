@@ -24,6 +24,7 @@ IST = ZoneInfo("Asia/Kolkata")
 APP_FILES = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript", "icon-192.png": "image/png", "icon-512.png": "image/png", "apple-touch-icon.png": "image/png"}  # what a phone needs to install the app
 OPEN_PATHS = {"/health", "/bird/webhook", *(f"/{name}" for name in APP_FILES)}
 PRIORITIES = ("High", "Medium", "Low")
+KEPT_ON_SPLIT = {"priority", "lead_owner", "notes"}  # what staff set or wrote by hand stays on a lead whose photos are split; everything the reader filled is read again
 # The lead page's text fields in the order they are shown: (title of the group, [(field, label, width)]); a width of 2 spans the row.
 LEAD_SECTIONS = [
     ("Contact", [("name", "Full name", 2), ("org", "Organisation", 2), ("designation", "Designation", 1), ("phone", "Phone", 1), ("email", "Email", 2)]),
@@ -181,7 +182,7 @@ def register(app, get_store, get_config) -> None:
         if tab != "all":
             cards = [card for card in cards if card["type"] == tab]
         return cards, dict(tabs=tabs, tab=tab, q=args.get("q", ""), who=who, prio=prio, by=by, owner=owner, creators=creators, owners=owners, check=check, demo_filter=demo_filter, week_options=[(week, demo.readable(week), sum(1 for card in cards_all if card["demo_bucket"] == week)) for week in weeks], soon=soon, overdue=overdue, reply_only=reply_only, replies_waiting=replies_waiting, priorities=PRIORITIES,
-                           events=list(events.values()), event_id=event_id, needs_check=sum(1 for lead in leads if lead.review_reason), reading=args.get("reading", type=int))
+                           events=list(events.values()), event_id=event_id, needs_check=sum(1 for lead in leads if lead.review_reason), reading=[int(number) for number in args.get("reading", "").split(",") if number.isdigit()])
 
     @app.get("/dashboard")
     @app.get("/")
@@ -239,7 +240,7 @@ def register(app, get_store, get_config) -> None:
             save_photos(store, lead.id, scans)
             flash("Lead added. Reading the photos..." if scans else "Lead added.")
             # The read takes about 30s, so it runs from the leads page in its own request rather than holding this one past the platform limit.
-            return redirect(url_for("gallery", event=lead.event_id or None, reading=lead.id if scans else None))
+            return redirect(url_for("gallery", event=lead.event_id or None, reading=str(lead.id) if scans else None))
         return render_lead(store, lead, new=True)
 
     def lead_form_values(store, lead) -> dict:
@@ -337,10 +338,11 @@ def register(app, get_store, get_config) -> None:
             event_id=lead.event_id, created_at=lead.created_at, system_notes=f"Split from #{lead.event_no}", review_reason=NOT_SCANNED, updated_by=g.user["name"],
         ))
         store.move_media(picked, lead_id, new.id)
-        store.update_lead_fields(lead_id, system_notes="; ".join(filter(None, [lead.system_notes, f"Split: {len(picked)} photo(s) moved to #{new.event_no}"])),
-                                 review_reason="; ".join(filter(None, [lead.review_reason, f"photos moved to #{new.event_no}, check these details"])), updated_by=g.user["name"], updated_at=datetime.now(UTC).isoformat(timespec="seconds"))
-        flash(f"Moved {len(picked)} photo(s) to a new lead, #{new.event_no}. Reading them...")
-        return redirect(url_for("gallery", event=new.event_id or None, reading=new.id))
+        old = {name: getattr(lead, name) for name in FILLABLE if name not in KEPT_ON_SPLIT and getattr(lead, name)}  # what was read from all the photos together: kept in the system notes, then blanked so the remaining photos are read afresh
+        store.update_lead_fields(lead_id, **{name: "" for name in old}, system_notes="; ".join(filter(None, [lead.system_notes, f"Split: {len(picked)} photo(s) moved to #{new.event_no}", "Before the split: " + " | ".join(f"{name}={value}" for name, value in old.items())])),
+                                 review_reason=NOT_SCANNED, updated_by=g.user["name"], updated_at=datetime.now(UTC).isoformat(timespec="seconds"))
+        flash(f"Moved {len(picked)} photo(s) to a new lead, #{new.event_no}. Reading both again...")
+        return redirect(url_for("gallery", event=new.event_id or None, reading=f"{lead_id},{new.id}"))
 
     @app.post("/leads/<int:lead_id>/photos")
     def lead_photos(lead_id: int):
