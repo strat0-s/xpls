@@ -171,7 +171,7 @@ def test_leads_of_one_person_can_be_merged_into_one(store, admin):
     assert done.status_code == 302
     kept = store.get_lead(first.id)
     assert store.get_lead(second.id) is None and kept.org == "Narayana Group" and kept.email == "deanmba@narayanagroup.com" and kept.phone == "+919391319721"
-    assert "Also on #" in kept.notes and "+919999999999" in kept.notes and kept.text_notes == "Wants a demo" and kept.review_reason == ""
+    assert "Also on #" in kept.system_notes and "+919999999999" in kept.system_notes and kept.text_notes == "Wants a demo" and kept.review_reason == ""
     assert len(store.list_media(first.id)) == 1 and [row["lead_id"] for row in store.list_followups() if row["phone"] == "+919999999999"] == [first.id]
     gallery = client.get("/dashboard").data.decode()
     assert "Select to merge" in gallery and 'class="sel"' in gallery
@@ -249,3 +249,32 @@ def test_rows_per_page_is_above_the_leads_list_as_well_as_below(store):
 def test_sidebar_has_a_collapse_button_and_remembers_it(store):
     page = app.test_client().get("/dashboard").data.decode()
     assert 'id="rail-btn"' in page and "localStorage.getItem('rail')" in page
+
+
+def test_search_finds_every_field_of_a_lead(store):
+    store.create_lead(flows.Lead(name="Plain Person", phone="+919845033333", demo_interest="Online 3rd week Dec", products="PlayLab", designation="Vice Principal", curriculum="IGCSE", city="Mysuru", students="450", notes="wants a quote", state="Karnataka"))
+    client = app.test_client()
+    for term in ("3rd week dec", "playlab", "vice principal", "igcse", "mysuru", "450", "quote", "karnataka"):
+        assert "Plain Person" in client.get(f"/dashboard?q={term}").data.decode(), term
+    assert "Plain Person" not in client.get("/dashboard?q=zzzz").data.decode()
+
+
+def test_demo_timescale_filter_and_notice(store):
+    store.create_lead(flows.Lead(name="Dated Visitor", demo_interest="Online - 1st week Dec", created_at="2026-11-26T10:00:00+00:00"))
+    store.create_lead(flows.Lead(name="Undated Visitor", demo_interest="No"))
+    client = app.test_client()
+    for query, shown, hidden in (("demo=any", "Dated Visitor", "Undated Visitor"), ("demo=2026-12 W1", "Dated Visitor", "Undated Visitor"), ("demo=none", "Undated Visitor", "Dated Visitor")):
+        body = client.get(f"/dashboard?{query}").data.decode()
+        assert shown in body and hidden not in body, query
+    assert "Dec 1st week" in client.get("/dashboard").data.decode()
+
+
+def test_lead_page_links_to_the_lead_before_and_after_in_the_list(store):
+    ids = [store.create_lead(flows.Lead(name=name, priority="High")).id for name in ("First One", "Second One", "Third One")]
+    store.create_lead(flows.Lead(name="Other One", priority="Low"))
+    client = app.test_client()
+    client.get("/dashboard?prio=High")  # the list the lead is opened from; newest first
+    page = client.get(f"/leads/{ids[1]}").data.decode()
+    assert f"/leads/{ids[2]}" in page and f"/leads/{ids[0]}" in page
+    last = client.get(f"/leads/{ids[0]}").data.decode()  # the oldest of the High leads: only a lead before it, and the Low lead is not in this list
+    assert f"/leads/{ids[1]}" in last and f"/leads/{ids[2]}" not in last

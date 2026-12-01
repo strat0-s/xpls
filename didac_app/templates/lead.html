@@ -63,7 +63,7 @@
 {% macro pick(id, name, many=False, required=False, cls='') %}<div class="pick"><input{% if cls %} class="{{ cls }}"{% endif %} type="file" id="{{ id }}" name="{{ name }}" accept="image/*"{{ ' multiple' if many }}{{ ' required' if required }}><label class="btn ghost cam">Take photo<input type="file" accept="image/*" capture="environment" data-into="{{ id }}" hidden></label></div>{% endmacro %}
 <div class="head">
   <div>
-    <a href="{{ (list_url ~ '#l' ~ lead.id) if list_url and not new else url_for('gallery') }}" style="text-decoration:none">&larr; All leads</a>
+    <a href="{{ (list_url ~ '#l' ~ lead.id) if list_url and not new else url_for('gallery') }}" style="text-decoration:none">&larr; All leads</a>{% if prev_id or next_id %}<span style="margin-left:14px;display:inline-flex;gap:6px">{% for target, label in ((prev_id, '&larr; Previous'), (next_id, 'Next &rarr;')) %}{% if target %}<a class="btn ghost" href="{{ url_for('lead_detail', lead_id=target) }}">{{ label|safe }}</a>{% else %}<span class="btn ghost" style="opacity:.4;pointer-events:none">{{ label|safe }}</span>{% endif %}{% endfor %}</span>{% endif %}
     <h1>{{ title }}{% if not new %} <small style="color:var(--mut);font-weight:600">#{{ lead.event_no }}</small>{% if lead.priority %}<span class="chip {{ lead.priority|lower }}">{{ lead.priority }}</span>{% endif %}{% endif %}</h1>
     <div class="sub">{% if new %}Added by hand{% else %}{{ (doc_types|selectattr('key', 'equalto', lead.doc_type)|map(attribute='label')|first) or lead.doc_type or 'Document' }} · captured {{ lead.created_at|local_time('%d %b %Y, %H:%M') }}{% if lead.lead_owner %} · owner {{ lead.lead_owner }}{% endif %}{% if lead.updated_by %} · last edited by {{ lead.updated_by }}{% endif %}{% endif %}</div>
   </div>
@@ -125,7 +125,10 @@
         <div class="checks">{% for item in products %}<label><input type="checkbox" name="products" value="{{ item }}" {{ 'checked' if item in have }}> {{ item }}</label>{% else %}<span class="hint">No products are set up yet.</span>{% endfor %}</div></div>
       {% for title, rows in sections if title == 'Interest' %}{% for name, label, width in rows %}{{ field(name, label, width) }}{% endfor %}{% endfor %}
       <div class="wide"><label class="f" for="f-interest">What they need</label><textarea class="t" id="f-interest" name="interest" rows="3">{{ lead.interest }}</textarea></div>
-      <div class="wide"><label class="f" for="f-notes">Notes</label><textarea class="t" id="f-notes" name="notes" rows="3">{{ lead.notes }}</textarea></div>
+      {% if demo_when or demo_mode %}<div class="wide hint">Read from the demo answer: <b>{{ demo_mode or 'mode not given' }}</b> · <b>{{ demo_when or 'no date written' }}</b>{% if demo_check %} ({{ demo_check }}){% endif %}</div>{% endif %}
+      <div class="wide"><label class="f" for="f-document_remarks">Document remarks <span class="hint">(what the form or card says)</span></label><textarea class="t" id="f-document_remarks" name="document_remarks" rows="2">{{ lead.document_remarks }}</textarea></div>
+      <div class="wide"><label class="f" for="f-notes">Notes <span class="hint">(your own, about the lead)</span></label><textarea class="t" id="f-notes" name="notes" rows="3">{{ lead.notes }}</textarea></div>
+      {% if lead.system_notes %}<details class="wide"><summary class="hint">Merge history and reading comments</summary><div class="hint">{{ lead.system_notes }}</div></details>{% endif %}
     </div></fieldset>
     {% for title, rows in sections if title == 'Location' %}
     <fieldset class="sec"><legend>{{ title }}</legend><div class="grid2">{% for name, label, width in rows %}{{ field(name, label, width) }}{% endfor %}</div></fieldset>

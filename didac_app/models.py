@@ -49,7 +49,9 @@ class Lead:
     schools_count: str = ""
     grades: str = ""
     state: str = ""
-    notes: str = ""
+    notes: str = ""  # what people wrote about the lead
+    document_remarks: str = ""  # what the form or card itself says (its Remarks box, other phones, visitor category)
+    system_notes: str = ""  # merge history and the reader's comments on legibility; kept so nothing is lost, shown folded
     text_notes: str = ""
     audio_transcript: str = ""
     feedback_notes: str = ""

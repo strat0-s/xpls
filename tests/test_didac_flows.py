@@ -629,7 +629,7 @@ def test_form_read_merges_card_details_and_the_prompt_asks_for_it(monkeypatch):
     result = real_read_documents(flows.DidacConfig(), [{"key": k, "ct": "image/jpeg"} for k in ("form", "card")], "form")
     assert seen == {"n": 2, "kind": "form"}
     assert result["fields"]["role"] == "Principal" and result["fields"]["email"] == "meera@bright.edu"
-    assert "call Friday" in result["fields"]["notes"]
+    assert result["fields"]["document_remarks"] == "call Friday" and "notes" not in result["fields"]
 
 
 def test_one_filter_controls_who_and_priority(store, sent):
@@ -726,7 +726,7 @@ def test_org_only_back_of_a_card_is_folded_into_its_front():
     back = flows.lead_fields({"name": "One Billion Lives Foundation", "org": "One Billion Lives Foundation", "phone": "8792977628", "notes": "Chandapura 560099", "photos": [2]})
     (card,) = flows.merge_org_backs([front, back])
     assert card["fields"]["name"] == "Bijit Roy" and card["fields"]["phone"] == "7503216682"
-    assert "Other phone: 8792977628" in card["fields"]["notes"] and "Chandapura" in card["fields"]["notes"] and card["photos"] == [1, 2]
+    assert "Other phone: 8792977628" in card["fields"]["document_remarks"] and "Chandapura" in card["fields"]["document_remarks"] and card["photos"] == [1, 2]
     other = flows.lead_fields({"name": "Asha Rao", "org": "ABC School", "photos": [2]})
     assert len(flows.merge_org_backs([front, other])) == 2  # a different organisation stays its own lead
 
@@ -893,7 +893,7 @@ def test_form_fields_products_and_demo_are_kept_in_their_own_fields():
     doc = flows.lead_fields({"name": "Asha Rao", "demo": "Yes, 2nd week of December", "workshop": "Yes", "students": "450", "remarks": "likes tiqer and robotics kits",
                              "products": ["Tiqer", "math max"], "other_products": ["Robotics kit"]}, products=listed)["fields"]
     assert doc["products"] == "TiQer; Math Max" and doc["demo_interest"] == "Yes, 2nd week of December" and doc["workshop"] == "Yes" and doc["students"] == "450"
-    assert doc["notes"] == "Remarks: likes tiqer and robotics kits; Other products: Robotics kit" and "interest" not in doc
+    assert doc["document_remarks"] == "likes tiqer and robotics kits; Other products: Robotics kit" and "interest" not in doc
 
 
 def test_the_product_list_is_seeded_and_admin_managed(store):
@@ -934,9 +934,9 @@ def test_a_photo_captioned_visitor_meet_is_kept_with_the_event_photos_and_never_
 
 def test_a_card_with_two_phone_numbers_keeps_the_first_mobile_and_notes_the_other():
     fields = flows.lead_fields({"name": "Asha Rao", "phone": "+91 99440 04169, 94428 84169", "email": "a@b.in"})["fields"]
-    assert fields["phone"] == "+91 99440 04169" and "Other phone: 94428 84169" in fields["notes"]
+    assert fields["phone"] == "+91 99440 04169" and "Other phone: 94428 84169" in fields["document_remarks"]
     landline = flows.lead_fields({"name": "Asha Rao", "phone": "080 2860 3163 / 98450 11111"})["fields"]
-    assert landline["phone"] == "98450 11111" and "Other phone: 080 2860 3163" in landline["notes"]
+    assert landline["phone"] == "98450 11111" and "Other phone: 080 2860 3163" in landline["document_remarks"]
     assert flows.lead_fields({"name": "Asha Rao", "phone": "98450 11111"})["fields"]["phone"] == "98450 11111"
 
 

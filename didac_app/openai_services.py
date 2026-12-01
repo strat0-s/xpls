@@ -16,7 +16,7 @@ Extract lead details from this event stall image. It may be a visiting card, eve
 If multiple visiting cards or contacts are visible in one image, return JSON with a top-level "contacts" array, one object per card/contact.
 If only one card/contact is visible, you may return a single object.
 Photos are often sideways or upside down: turn the image upright in your head before reading, and read every card on it, however small or at whatever angle.
-For event badges and handwritten forms, carefully read printed and handwritten text. Preserve uncertain handwritten words in notes instead of guessing.
+For event badges and handwritten forms, carefully read printed and handwritten text. Write uncertain handwritten words as you read them, with a ? after the doubtful word, and add the field to "check" instead of guessing. notes holds only text that is written or printed on the document and has no key of its own: never a comment on legibility, clarity or what the document looks like ("unclear", "appears to be", "form shows", "no email provided").
 If a QR code or URL is visibly printed and readable, include it as qr_url. If badge/profile details are visible around the QR code, include them in notes.
 Each contact object should use these keys:
 first_name, last_name, name, designation, role, email, phone,

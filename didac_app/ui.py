@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import re
 import secrets
+from dataclasses import fields
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
+from werkzeug.datastructures import MultiDict
 from flask import Response, abort, flash, g, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 
-from didac_app import auth, campaign, flows, followup, orbit
+from didac_app import auth, campaign, demo, flows, followup, orbit
 from didac_app.dedupe import FILLABLE, find_duplicate, fold
 from didac_app.media import suffix_for
 from didac_app.models import NOT_SCANNED, Lead
@@ -111,9 +114,8 @@ def register(app, get_store, get_config) -> None:
         session.clear()
         return redirect(url_for("login"))
 
-    @app.get("/dashboard")
-    @app.get("/")
-    def gallery():
+    def list_view(args):
+        """The leads page for these query arguments: the leads that pass the filters and tab, and what the template needs. The lead page uses it too, to know the lead before and after."""
         store = get_store()
         events = {e["id"]: e for e in store.list_events()}
         event_id = chosen_event_id(store, events)
@@ -135,15 +137,20 @@ def register(app, get_store, get_config) -> None:
             card["type_label"] = labels.get((lead.event_id, lead.doc_type)) or ({"form": "Contact form", "badge": "Event badge / QR"}.get(lead.doc_type) if lead.doc_type else "No scan") or lead.doc_type
             card["event"] = event_line(events.get(lead.event_id), lead)
             cards.append(card)
-        who = request.args.get("who") if request.args.get("who") in ("team", "visitors") else ""
-        prio = request.args.get("prio") if request.args.get("prio") in (*PRIORITIES, "none") else ""
+        who = args.get("who") if args.get("who") in ("team", "visitors") else ""
+        prio = args.get("prio") if args.get("prio") in (*PRIORITIES, "none") else ""
         creators, owners = sorted({card["by"] for card in cards if card["by"]}, key=str.lower), sorted({card["lead_owner"] for card in cards if card["lead_owner"]}, key=str.lower)
-        by = request.args.get("by") if request.args.get("by") in creators else ""
-        owner = request.args.get("owner") if request.args.get("owner") in (*owners, "none") else ""
-        check = request.args.get("check") == "1"
-        reply_only = request.args.get("reply") == "1"
+        by = args.get("by") if args.get("by") in creators else ""
+        owner = args.get("owner") if args.get("owner") in (*owners, "none") else ""
+        today = datetime.now(IST).date()
+        weeks = sorted({card["demo_bucket"] for card in cards if card["demo_bucket"]})  # every timescale somebody wrote, to filter on one
+        demo_filter = args.get("demo") if args.get("demo") in ("soon", "past", "later", "any", "none", *weeks) else ""
+        soon, overdue = (sum(1 for card in cards if demo_state(card["demo_bucket"], today) == state) for state in ("soon", "past"))
+        cards_all = cards
+        check = args.get("check") == "1"
+        reply_only = args.get("reply") == "1"
         replies_waiting = sum(1 for card in cards if card["replied_at"])
-        query = request.args.get("q", "").strip().lower()
+        query = args.get("q", "").strip().lower()
         if who:
             cards = [card for card in cards if card["is_team"] == (who == "team")]
         if prio:
@@ -152,6 +159,8 @@ def register(app, get_store, get_config) -> None:
             cards = [card for card in cards if card["by"] == by]
         if owner:
             cards = [card for card in cards if card["lead_owner"] == ("" if owner == "none" else owner)]
+        if demo_filter:
+            cards = [card for card in cards if card["demo_bucket"] == demo_filter or (demo_filter in ("soon", "past", "later", "none") and (demo_state(card["demo_bucket"], today) or "none") == demo_filter) or (demo_filter == "any" and card["demo_bucket"])]
         if check:
             cards = [card for card in cards if card["review_reason"]]
         if reply_only:
@@ -168,13 +177,18 @@ def register(app, get_store, get_config) -> None:
         for key, count in counts.items():  # types of other events, old leads, and leads with no scan
             if key not in known:
                 tabs.append({"key": key, "label": "No scan" if key == "_none" else next((c["type_label"] for c in cards if c["type"] == key), key), "count": count})
-        tab = request.args.get("type") if request.args.get("type") in {t["key"] for t in tabs} else "all"
+        tab = args.get("type") if args.get("type") in {t["key"] for t in tabs} else "all"
         if tab != "all":
             cards = [card for card in cards if card["type"] == tab]
-        page = paginate(cards, request.args.get("page", 1, type=int), request.args.get("per", 10, type=int))
+        return cards, dict(tabs=tabs, tab=tab, q=args.get("q", ""), who=who, prio=prio, by=by, owner=owner, creators=creators, owners=owners, check=check, demo_filter=demo_filter, week_options=[(week, demo.readable(week), sum(1 for card in cards_all if card["demo_bucket"] == week)) for week in weeks], soon=soon, overdue=overdue, reply_only=reply_only, replies_waiting=replies_waiting, priorities=PRIORITIES,
+                           events=list(events.values()), event_id=event_id, needs_check=sum(1 for lead in leads if lead.review_reason), reading=args.get("reading", type=int))
+
+    @app.get("/dashboard")
+    @app.get("/")
+    def gallery():
+        cards, view = list_view(request.args)
         session["list"] = request.full_path.rstrip("?")  # where "All leads" on a lead page returns to: same page number, page size and filters
-        return render_template("gallery.html", pg=page, tabs=tabs, tab=tab, q=request.args.get("q", ""), who=who, prio=prio, by=by, owner=owner, creators=creators, owners=owners, check=check, reply_only=reply_only, replies_waiting=replies_waiting, priorities=PRIORITIES,
-                               events=list(events.values()), event_id=event_id, needs_check=sum(1 for lead in leads if lead.review_reason), reading=request.args.get("reading", type=int))
+        return render_template("gallery.html", pg=paginate(cards, request.args.get("page", 1, type=int), request.args.get("per", 10, type=int)), **view)
 
     @app.route("/leads/<int:lead_id>", methods=["GET", "POST"])
     def lead_detail(lead_id: int):
@@ -187,6 +201,15 @@ def register(app, get_store, get_config) -> None:
             flash("Saved.")
             return redirect(url_for("lead_detail", lead_id=lead_id))
         return render_lead(store, lead)
+
+    def neighbours(lead_id: int) -> tuple[int | None, int | None]:
+        """The lead before and after this one in the list it was opened from (same filters and order), or None at either end."""
+        link = session.get("list", "")
+        if not link.startswith(("/dashboard", "/?")) and link != "/":
+            return None, None
+        ids = [card["id"] for card in list_view(MultiDict(parse_qsl(urlsplit(link).query)))[0]]
+        at = ids.index(lead_id) if lead_id in ids else -1
+        return (ids[at - 1] if at > 0 else None), (ids[at + 1] if 0 <= at < len(ids) - 1 else None)
 
     @app.route("/leads/new", methods=["GET", "POST"])
     def lead_new():
@@ -230,6 +253,7 @@ def register(app, get_store, get_config) -> None:
             "curriculum": ", ".join(code for code in orbit.CURRICULUM_CHOICES if code in picked),
             "products": "; ".join(dict.fromkeys(item.strip() for item in request.form.getlist("products") if item.strip())),
             "notes": request.form.get("notes", "").strip(),
+            "document_remarks": request.form.get("document_remarks", "").strip(),
             "organisation_type": org_type if (org_type := request.form.get("organisation_type", "")) in orbit.ORG_TYPES else "",
             "interest": request.form.get("interest", "").strip(),
             "export_checked": "Yes" if request.form.get("export_checked") else "",
@@ -244,8 +268,10 @@ def register(app, get_store, get_config) -> None:
         chats = [] if new else lead_chats(store, lead, members)
         listed = [row["label"] for row in store.list_products()]
         have = [item for item in lead.products.split("; ") if item]
+        demo_mode, bucket, demo_check = demo.demo_of(lead)
+        prev_id, next_id = (None, None) if new else neighbours(lead.id)
         return render_template(
-            "lead.html", lead=lead, new=new, items=items, chats=chats, replied_at="" if new else store.reply_flags().get(lead.id, ""), sections=LEAD_SECTIONS, title="New lead" if new else display_name(lead),
+            "lead.html", prev_id=prev_id, next_id=next_id, demo_mode=demo_mode, demo_when=demo.readable(bucket), demo_check=demo_check, lead=lead, new=new, items=items, chats=chats, replied_at="" if new else store.reply_flags().get(lead.id, ""), sections=LEAD_SECTIONS, title="New lead" if new else display_name(lead),
             doc_types=store.list_doc_types(lead.event_id) if lead.event_id else [], org_types=orbit.ORG_TYPES, org_type=orbit.lead_org_type(lead),
             products=listed + [item for item in have if item not in listed], have=have,
             priorities=PRIORITIES, owners=[u["name"] for u in store.list_users() if u["is_active"]] + [flows.NOT_LISTED], curricula=orbit.CURRICULUM_CHOICES, picked=orbit.curriculum_cell(lead.curriculum).split(", "),
@@ -637,7 +663,20 @@ def author(lead, members: dict[str, str]) -> tuple[str, str, bool]:
     return "Visitor via WhatsApp", "V", False
 
 
+NOT_SEARCHED = {"id", "media_urls", "media_local_paths", "deleted_at", "event_id"}  # every other field of a lead can be found with the search box
+
+
+DEMO_SOON_DAYS = 14  # a demo whose week starts within this many days (or has started) counts as coming up
+
+
+def demo_state(bucket: str, today: date) -> str:
+    """'soon' (this week or within two weeks), 'past' (the week is over), 'later', or '' when no date is written."""
+    days = demo.span(bucket)
+    return "" if not days else "past" if days[1] < today else "soon" if days[0] <= today + timedelta(days=DEMO_SOON_DAYS) else "later"
+
+
 def lead_card(lead, media: list[dict], members: dict[str, str]) -> dict:
+    mode, bucket, _check = demo.demo_of(lead)
     images = [row for row in media if (row["content_type"] or "").startswith("image/")]
     has_audio = any((row["content_type"] or "").startswith("audio/") for row in media)
     by, initials, is_team = author(lead, members)
@@ -660,11 +699,14 @@ def lead_card(lead, media: list[dict], members: dict[str, str]) -> dict:
         "export_checked": bool(lead.export_checked),
         "unscanned": lead.review_reason == NOT_SCANNED,
         "priority": lead.priority,
+        "demo_bucket": bucket,
+        "demo_when": demo.readable(bucket),
+        "demo_mode": mode,
         "by": by,
         "initials": initials,
         "is_team": is_team,
         "created_at": lead.created_at,
-        "search": " ".join([f"#{lead.event_no}", name, org, lead.lead_owner, lead.phone, lead.email, note]).lower(),
+        "search": " ".join([f"#{lead.event_no}", name, org, note, demo.readable(bucket), mode, *(str(getattr(lead, f.name) or "") for f in fields(lead) if f.name not in NOT_SEARCHED)]).lower(),
     }
 
 

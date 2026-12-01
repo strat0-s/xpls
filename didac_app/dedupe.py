@@ -11,7 +11,7 @@ FILLABLE = [
     "first_name", "last_name", "name", "org", "organisation_type", "role", "designation", "curriculum",
     "medium_of_instruction", "address", "city", "district", "pincode", "phone", "email", "website", "google_maps_url",
     "qr_url", "qr_page_text", "udise_code", "lead_type", "interest", "products", "demo_interest", "workshop", "students", "budget", "timeline", "schools_count",
-    "grades", "state", "notes", "priority", "lead_owner",
+    "grades", "state", "notes", "document_remarks", "system_notes", "priority", "lead_owner",
 ]
 
 
@@ -58,13 +58,13 @@ def fill_blanks(existing: Lead, new: Lead) -> list[str]:
 
 def fold(keep: Lead, drop: Lead) -> None:
     """Fold `drop` into `keep` in memory: blanks are filled, notes are joined, and a value that disagrees is kept in the notes ("Also on #7: phone ...") so nothing is lost."""
-    for name in ("notes", "text_notes"):
+    for name in ("notes", "text_notes", "document_remarks", "system_notes"):
         a, b = getattr(keep, name), getattr(drop, name)
         if a and b and b not in a:
             setattr(keep, name, f"{a}; {b}")
     for name in FILLABLE:
         a, b = getattr(keep, name), getattr(drop, name)
-        if name != "notes" and a and b and a.strip().lower() != b.strip().lower():
-            keep.notes = "; ".join(filter(None, [keep.notes, f"Also on #{drop.event_no}: {name.replace('_', ' ')} {b}"]))
+        if name not in ("notes", "document_remarks", "system_notes") and a and b and a.strip().lower() != b.strip().lower():
+            keep.system_notes = "; ".join(filter(None, [keep.system_notes, f"Also on #{drop.event_no}: {name.replace('_', ' ')} {b}"]))
     fill_blanks(keep, drop)
     keep.text_notes = keep.text_notes or drop.text_notes

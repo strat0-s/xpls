@@ -25,6 +25,7 @@ from didac_app.models import NOT_SCANNED, Lead
 from didac_app.openai_services import classify_failure, lead_dict_to_text, parse_contacts, parse_json, requirement_read, vision_classify, vision_read
 from didac_app.places import tidy
 from didac_app.products import match_products
+from didac_app.remarks import join as join_notes, products_from, split as split_notes
 from didac_app.parser import FIELD_ALIASES, extract_schools_count, normalize_contact_name, normalize_key, parse_message, parse_structured_lead
 from didac_app.storage import LeadStore
 
@@ -84,7 +85,7 @@ TYPES = [
 ]
 # Lead fields shown in the scan summary: (field, label). Name, Organisation, Phone and Email always show, even blank.
 SUMMARY = [("name", "Name"), ("org", "Organisation"), ("role", "Role"), ("phone", "Phone"), ("email", "Email"), ("organisation_type", "Type"), ("priority", "Priority"), ("lead_owner", "Lead owner"),
-           ("address", "Address"), ("city", "City"), ("state", "State"), ("curriculum", "Curriculum"), ("products", "Products"), ("demo_interest", "Demo"), ("workshop", "Teacher workshop"), ("students", "Students"), ("interest", "Interest"), ("notes", "Notes"),
+           ("address", "Address"), ("city", "City"), ("state", "State"), ("curriculum", "Curriculum"), ("products", "Products"), ("demo_interest", "Demo"), ("workshop", "Teacher workshop"), ("students", "Students"), ("interest", "Interest"), ("document_remarks", "Remarks"), ("notes", "Notes"),
            ("qr_url", "QR link"), ("qr_page_text", "QR text")]
 ALWAYS = {"name", "org", "phone", "email", "lead_owner"}
 
@@ -237,7 +238,7 @@ def merge_org_backs(docs: list[dict]) -> list[dict]:
                 fields[name] = value
         if extra.get("phone") and extra["phone"] != fields.get("phone"):
             if fields.get("phone"):
-                fields["notes"] = "; ".join(filter(None, [fields.get("notes", ""), f"Other phone: {extra['phone']}"]))
+                fields["document_remarks"] = join_notes(fields.get("document_remarks", ""), f"Other phone: {extra['phone']}")
             else:
                 fields["phone"] = extra["phone"]
         front["photos"] = sorted({*front["photos"], *doc["photos"]})
@@ -286,7 +287,6 @@ def lead_fields(contact: dict, qr_text: str = "", no_qr: list[str] | None = None
     contact["city"], contact["state"], contact["district"] = tidy(*(str(contact.get(key) or "") for key in ("city", "state", "district")))  # before the text form, where a line break would split the value
     liked, other = match_products(contact.pop("products", None), list(products))
     other += match_products(contact.pop("other_products", None), [])[1]
-    liked += [name for name in products if name not in liked and re.search(rf"\b{re.escape(name)}\b", remarks, re.I)]  # a product named in the remarks that the reader did not list
     notes = [f"Remarks: {remarks}"] if remarks else []
     if spare:
         notes.append("Other phone: " + ", ".join(spare))
@@ -294,7 +294,10 @@ def lead_fields(contact: dict, qr_text: str = "", no_qr: list[str] | None = None
         notes.append("Other products: " + ", ".join(other))
     lead = parse_structured_lead("New lead\n" + lead_dict_to_text(contact) + ("\n" + qr_text if qr_text else ""))
     lead.organisation_type = orbit.lead_org_type(lead)
-    lead.notes = "; ".join(filter(None, [lead.notes, *notes]))
+    written = "; ".join(filter(None, [lead.notes, *notes]))
+    sorted_notes = split_notes(written, lead.address, typed=False)  # everything the reader wrote is the document's, none of it is a person's note
+    lead.notes, lead.document_remarks, lead.system_notes, lead.address = sorted_notes["notes"], sorted_notes["document_remarks"], sorted_notes["system_notes"], sorted_notes["address"]
+    liked += [name for name in products_from([written], list(products)) if name not in liked]  # a product named in the remarks that the reader did not list
     lead.products, lead.demo_interest, lead.workshop, lead.students = "; ".join(liked), demo, workshop, students
     fields = {name: getattr(lead, name) for name in FILLABLE if getattr(lead, name)}
     if owner:

@@ -2,20 +2,23 @@ from __future__ import annotations
 
 import argparse
 import getpass
+from collections import Counter
 from pathlib import Path
 
 from didac_app import auth
 from didac_app.config import default_brochures, load_config
+from didac_app.remarks import join, products_from, split
 from didac_app.storage import LeadStore
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Footfall WhatsApp lead app utilities")
-    parser.add_argument("command", choices=["init-db", "export", "summary", "reset-sample", "create-admin", "events", "new-event", "start-event", "stop-event"])
+    parser.add_argument("command", choices=["init-db", "export", "summary", "reset-sample", "create-admin", "events", "new-event", "start-event", "stop-event", "split-notes"])
     parser.add_argument("--output", default="outputs/didac/didac_leads.xlsx")
     parser.add_argument("--id", type=int, help="start-event, stop-event: the event number")
     parser.add_argument("--event-name", help="new-event: the event name")
     parser.add_argument("--copy-from", type=int, help="new-event: copy document types and brochures from this event number")
+    parser.add_argument("--apply", action="store_true", help="split-notes: write the changes (without it only the counts are shown)")
     parser.add_argument("--name", help="create-admin: full name")
     parser.add_argument("--phone", help="create-admin: phone number (used to sign in)")
     parser.add_argument("--email", default="", help="create-admin: optional email")
@@ -58,6 +61,21 @@ def main() -> None:
         except ValueError as exc:
             raise SystemExit(str(exc))
         print(f"Created admin #{user_id}")
+    elif args.command == "split-notes":
+        labels = [row["label"] for row in store.list_products()]
+        changed = Counter()
+        for lead in store.list_leads():
+            out = split(lead.notes, lead.address)
+            new = {"notes": out["notes"], "address": out["address"], "document_remarks": join(lead.document_remarks, out["document_remarks"]), "system_notes": join(lead.system_notes, out["system_notes"])}
+            have = [item for item in lead.products.split("; ") if item]
+            found = [name for name in products_from([lead.notes, lead.document_remarks, lead.text_notes], labels) if name not in have]
+            if found:
+                new["products"] = "; ".join([item for item in have if item != "Nothing in specific"] + found)
+            new = {name: value for name, value in new.items() if value != getattr(lead, name)}
+            changed.update(new.keys())
+            if new and args.apply:
+                store.update_lead_fields(lead.id, **new)
+        print(("Updated" if args.apply else "Would update") + f" {sum(changed.values())} fields: " + ", ".join(f"{name} on {count} leads" for name, count in changed.items()))
     elif args.command == "reset-sample":
         store.clear()
         print("Cleared leads, media, feedback and inbound events")
