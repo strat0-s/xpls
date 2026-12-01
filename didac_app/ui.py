@@ -322,6 +322,26 @@ def register(app, get_store, get_config) -> None:
             flash(f"This looks like lead #{twin[0].event_no}. It is saved as its own lead and marked Check.")
         return redirect(url_for("lead_detail", lead_id=lead_id))
 
+    @app.post("/leads/<int:lead_id>/split")
+    def lead_split(lead_id: int):
+        """The ticked document photos belong to somebody else: they move to a new lead, which reads them. The lead keeps at least one photo and is marked Check, since what was read from all of them may be mixed."""
+        store = get_store()
+        lead = store.get_lead(lead_id) or abort(404)
+        documents = [row["id"] for row in store.list_media(lead_id) if (row["content_type"] or "").startswith("image/") and not row["purpose"]]
+        picked = [number for number in request.form.getlist("photo", type=int) if number in documents]
+        if not picked or len(picked) >= len(documents):
+            flash("Tick the photos that belong to another person, and leave at least one on this lead.")
+            return redirect(url_for("lead_detail", lead_id=lead_id))
+        new = store.create_lead(Lead(
+            source_channel=lead.source_channel, from_number=lead.from_number, staff_number=lead.staff_number, captured_by=lead.captured_by, capture_context=lead.capture_context, doc_type=lead.doc_type,
+            event_id=lead.event_id, created_at=lead.created_at, system_notes=f"Split from #{lead.event_no}", review_reason=NOT_SCANNED, updated_by=g.user["name"],
+        ))
+        store.move_media(picked, lead_id, new.id)
+        store.update_lead_fields(lead_id, system_notes="; ".join(filter(None, [lead.system_notes, f"Split: {len(picked)} photo(s) moved to #{new.event_no}"])),
+                                 review_reason="; ".join(filter(None, [lead.review_reason, f"photos moved to #{new.event_no}, check these details"])), updated_by=g.user["name"], updated_at=datetime.now(UTC).isoformat(timespec="seconds"))
+        flash(f"Moved {len(picked)} photo(s) to a new lead, #{new.event_no}. Reading them...")
+        return redirect(url_for("gallery", event=new.event_id or None, reading=new.id))
+
     @app.post("/leads/<int:lead_id>/photos")
     def lead_photos(lead_id: int):
         """Photos added from the lead page. purpose=scan: more photos of the contact form or card, read straight away to fill what is blank. purpose=visitor: the team member with the visitor, kept as is."""

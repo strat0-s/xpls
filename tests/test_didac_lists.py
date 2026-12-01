@@ -278,3 +278,16 @@ def test_lead_page_links_to_the_lead_before_and_after_in_the_list(store):
     assert f"/leads/{ids[2]}" in page and f"/leads/{ids[0]}" in page
     last = client.get(f"/leads/{ids[0]}").data.decode()  # the oldest of the High leads: only a lead before it, and the Low lead is not in this list
     assert f"/leads/{ids[1]}" in last and f"/leads/{ids[2]}" not in last
+
+
+def test_photos_of_another_person_move_to_a_new_lead(store):
+    lead = store.create_lead(flows.Lead(name="Mixed Up", from_number="whatsapp:+919000000001", doc_type="form"))
+    shots = [store.add_media(lead.id, f"u{n}", "image/jpeg", f"k{n}") for n in range(3)]
+    client = app.test_client()
+    client.post(f"/leads/{lead.id}/split", data={"csrf": csrf(client), "photo": [str(shots[2])]})
+    new = next(item for item in store.list_leads() if item.id != lead.id)
+    assert new.system_notes == f"Split from #{lead.event_no}" and new.review_reason == NOT_SCANNED and new.from_number == lead.from_number and new.doc_type == "form"
+    assert [row["id"] for row in store.list_media(new.id)] == [shots[2]] and len(store.list_media(lead.id)) == 2
+    assert f"moved to #{new.event_no}" in store.get_lead(lead.id).review_reason
+    client.post(f"/leads/{lead.id}/split", data={"csrf": csrf(client), "photo": [str(shots[0]), str(shots[1])]})  # all of them would leave the lead with none
+    assert len(store.list_media(lead.id)) == 2 and len(store.list_leads()) == 2

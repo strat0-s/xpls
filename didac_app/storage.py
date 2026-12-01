@@ -626,6 +626,11 @@ class LeadStore:
     def list_media(self, lead_id: int | None = None) -> list[dict]:
         return self._of_live_leads("media", lead_id)
 
+    def move_media(self, media_ids: list[int], from_id: int, to_id: int) -> None:
+        """Hand photos of one lead to another. Only photos that are on `from_id` move."""
+        with self.connect() as conn:
+            conn.execute("UPDATE media SET lead_id=%s WHERE id = ANY(%s) AND lead_id=%s", (to_id, media_ids, from_id))
+
     def rotate_media(self, media_id: int, degrees: int) -> int:
         """Turn the photo's saved view by `degrees` (+90 clockwise, -90 anticlockwise); returns the new angle. The stored file itself is never changed."""
         with self.connect() as conn:
