@@ -134,7 +134,7 @@ def test_a_slow_last_read_adds_the_hang_tight_line(store, sent, reads):
 
 
 def test_the_dashboard_banner_and_the_read_again_button(store, sent, monkeypatch):
-    lead = store.create_lead(flows.Lead(name="", doc_type="other", review_reason=NOT_SCANNED))
+    lead = store.create_lead(flows.Lead(name="", doc_type="other", review_reason=NOT_SCANNED, updated_at="2026-01-01T10:00:00+00:00"))  # saved long ago, so not a read still running
     store.add_media(lead.id, "https://media.bird.com/p", "image/jpeg", "k/p")
     client = app.test_client()
     assert "error reading documents" not in client.get("/").data.decode()

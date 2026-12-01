@@ -111,7 +111,7 @@
     <span><b><span style="color:var(--mut);font-weight:600">#{{ c.no }}</span> {{ c.name }}</b><small>{{ c.org }}{{ ' · ' if c.org and c.phone }}{{ c.phone }}</small>{% if c.demo_when %}<small>Demo: {{ c.demo_when }}{{ ' · ' ~ c.demo_mode if c.demo_mode }}</small>{% endif %}</span>
     <span>{% if c.event.name %}<b style="font-weight:600">{{ c.event.name }}</b><small>{{ c.event.when }}</small>{% endif %}</span>
     <span><span class="chip team">{{ c.type_label }}</span></span>
-    <span><span class="chip {{ c.priority|lower or 'none' }}">{{ c.priority or 'Not set' }}</span>{% if c.unscanned %}<br><span class="chip amber" style="margin-top:4px">Not scanned</span>{% elif c.review_reason %}<br><span class="chip amber" style="margin-top:4px">Check</span>{% endif %}{% if c.replied_at %}<br><span class="chip amber" style="margin-top:4px">Texted back</span>{% endif %}</span>
+    <span><span class="chip {{ c.priority|lower or 'none' }}">{{ c.priority or 'Not set' }}</span>{% if c.reading %}<br><span class="chip amber" style="margin-top:4px">Reading...</span>{% elif c.unscanned %}<br><span class="chip amber" style="margin-top:4px">Not scanned</span>{% elif c.review_reason %}<br><span class="chip amber" style="margin-top:4px">Check</span>{% endif %}{% if c.replied_at %}<br><span class="chip amber" style="margin-top:4px">Texted back</span>{% endif %}</span>
     <span class="by"><span class="av {{ '' if c.is_team else 'visitor' }}">{{ c.initials }}</span>{{ c.by }}</span>
     <span>{{ c.lead_owner }}</span>
     <span><b style="font-weight:600">{{ c.created_at|local_time('%d %b') }}</b><small>{{ c.created_at|local_time }}</small></span>
@@ -144,16 +144,15 @@
 <script>
   // Reads the photos of the lead just added, then reloads to show the result.
   (function () {
-    var bar = document.createElement('div'); bar.className = 'flash'; bar.setAttribute('role', 'status'); bar.textContent = 'Reading the photos. This takes about 30 seconds a lead, please stay on this page.';
+    var bar = document.createElement('div'); bar.className = 'flash'; bar.setAttribute('role', 'status'); bar.textContent = 'Reading the photos. It takes about 30 seconds a lead and carries on if you leave this page: the leads show Reading... until they are filled in.';
     document.querySelector('.card').before(bar);
     var urls = [{% for n in reading %}{{ url_for('lead_read', lead_id=n)|tojson }}{{ ',' if not loop.last }}{% endfor %}];
     var done = function () { location.replace({{ url_for('gallery', event=request.args.get('event') or None)|tojson }}); };
-    function next(i) {
-      if (i >= urls.length) return done();
+    // All reads start at once and are kept alive when the page is left, so nobody has to wait here.
+    Promise.allSettled(urls.map(function (url) {
       var body = new FormData(); body.append('csrf', {{ csrf_token()|tojson }}); body.append('twin', '1');
-      fetch(urls[i], { method: 'POST', body: body }).then(function () { next(i + 1); }, function () { next(i + 1); });
-    }
-    next(0);
+      return fetch(url, { method: 'POST', body: body, keepalive: true });
+    })).then(done);
   })();
 </script>
 {% endif %}

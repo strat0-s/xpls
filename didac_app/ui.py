@@ -24,7 +24,7 @@ IST = ZoneInfo("Asia/Kolkata")
 APP_FILES = {"manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript", "icon-192.png": "image/png", "icon-512.png": "image/png", "apple-touch-icon.png": "image/png"}  # what a phone needs to install the app
 OPEN_PATHS = {"/health", "/bird/webhook", *(f"/{name}" for name in APP_FILES)}
 PRIORITIES = ("High", "Medium", "Low")
-KEPT_ON_SPLIT = {"priority", "lead_owner", "notes"}  # what staff set or wrote by hand stays on a lead whose photos are split; everything the reader filled is read again
+KEPT_ON_SPLIT = {"priority", "lead_owner", "notes", "system_notes"}  # what staff set or wrote by hand stays on a lead whose photos are split; everything the reader filled is read again
 # The lead page's text fields in the order they are shown: (title of the group, [(field, label, width)]); a width of 2 spans the row.
 LEAD_SECTIONS = [
     ("Contact", [("name", "Full name", 2), ("org", "Organisation", 2), ("designation", "Designation", 1), ("phone", "Phone", 1), ("email", "Email", 2)]),
@@ -272,7 +272,7 @@ def register(app, get_store, get_config) -> None:
         demo_mode, bucket, demo_check = demo.demo_of(lead)
         prev_id, next_id = (None, None) if new else neighbours(lead.id)
         return render_template(
-            "lead.html", prev_id=prev_id, next_id=next_id, demo_mode=demo_mode, demo_when=demo.readable(bucket), demo_check=demo_check, lead=lead, new=new, items=items, chats=chats, replied_at="" if new else store.reply_flags().get(lead.id, ""), sections=LEAD_SECTIONS, title="New lead" if new else display_name(lead),
+            "lead.html", reading_now=reading_now(lead), prev_id=prev_id, next_id=next_id, demo_mode=demo_mode, demo_when=demo.readable(bucket), demo_check=demo_check, lead=lead, new=new, items=items, chats=chats, replied_at="" if new else store.reply_flags().get(lead.id, ""), sections=LEAD_SECTIONS, title="New lead" if new else display_name(lead),
             doc_types=store.list_doc_types(lead.event_id) if lead.event_id else [], org_types=orbit.ORG_TYPES, org_type=orbit.lead_org_type(lead),
             products=listed + [item for item in have if item not in listed], have=have,
             priorities=PRIORITIES, owners=[u["name"] for u in store.list_users() if u["is_active"]] + [flows.NOT_LISTED], curricula=orbit.CURRICULUM_CHOICES, picked=orbit.curriculum_cell(lead.curriculum).split(", "),
@@ -697,6 +697,14 @@ def demo_state(bucket: str, today: date) -> str:
     return "" if not days else "past" if days[1] < today else "soon" if days[0] <= today + timedelta(days=DEMO_SOON_DAYS) else "later"
 
 
+def reading_now(lead) -> bool:
+    """A lead saved a moment ago whose photos are being read: the page says so and refreshes, instead of calling it a failure."""
+    try:
+        return lead.review_reason == NOT_SCANNED and datetime.now(UTC) - datetime.fromisoformat(lead.updated_at) < timedelta(minutes=3)
+    except ValueError:
+        return False
+
+
 def lead_card(lead, media: list[dict], members: dict[str, str]) -> dict:
     mode, bucket, _check = demo.demo_of(lead)
     images = [row for row in media if (row["content_type"] or "").startswith("image/")]
@@ -719,7 +727,8 @@ def lead_card(lead, media: list[dict], members: dict[str, str]) -> dict:
         "note": note,
         "review_reason": lead.review_reason,
         "export_checked": bool(lead.export_checked),
-        "unscanned": lead.review_reason == NOT_SCANNED,
+        "unscanned": lead.review_reason == NOT_SCANNED and not reading_now(lead),
+        "reading": reading_now(lead),
         "priority": lead.priority,
         "demo_bucket": bucket,
         "demo_when": demo.readable(bucket),

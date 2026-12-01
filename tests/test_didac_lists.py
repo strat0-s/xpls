@@ -281,15 +281,24 @@ def test_lead_page_links_to_the_lead_before_and_after_in_the_list(store):
 
 
 def test_photos_of_another_person_move_to_a_new_lead(store):
-    lead = store.create_lead(flows.Lead(name="Mixed Up", priority="High", notes="called back", from_number="whatsapp:+919000000001", doc_type="form"))
+    lead = store.create_lead(flows.Lead(name="Mixed Up", priority="High", notes="called back", system_notes="Also on #9: phone 1", from_number="whatsapp:+919000000001", doc_type="form"))
     shots = [store.add_media(lead.id, f"u{n}", "image/jpeg", f"k{n}") for n in range(3)]
     client = app.test_client()
     client.post(f"/leads/{lead.id}/split", data={"csrf": csrf(client), "photo": [str(shots[2])]})
     new = next(item for item in store.list_leads() if item.id != lead.id)
     assert new.system_notes == f"Split from #{lead.event_no}" and new.review_reason == NOT_SCANNED and new.from_number == lead.from_number and new.doc_type == "form"
     assert [row["id"] for row in store.list_media(new.id)] == [shots[2]] and len(store.list_media(lead.id)) == 2
-    assert "photo(s) moved to #" in store.get_lead(lead.id).system_notes and "name=Mixed Up" in store.get_lead(lead.id).system_notes  # what was read before is kept in the system notes
+    assert "photo(s) moved to #" in store.get_lead(lead.id).system_notes and "name=Mixed Up" in store.get_lead(lead.id).system_notes and "Also on #9" in store.get_lead(lead.id).system_notes  # what was read before is kept in the system notes
     assert store.get_lead(lead.id).name == "" and store.get_lead(lead.id).review_reason == NOT_SCANNED  # and cleared, so the remaining photos are read afresh
     assert store.get_lead(lead.id).priority == "High" and store.get_lead(lead.id).notes == "called back"  # what staff set by hand stays
     client.post(f"/leads/{lead.id}/split", data={"csrf": csrf(client), "photo": [str(shots[0]), str(shots[1])]})  # all of them would leave the lead with none
     assert len(store.list_media(lead.id)) == 2 and len(store.list_leads()) == 2
+
+
+def test_a_lead_being_read_says_so_instead_of_failing(store):
+    fresh = store.create_lead(flows.Lead(name="Just Added", review_reason=NOT_SCANNED))
+    old = store.create_lead(flows.Lead(name="Long Ago", review_reason=NOT_SCANNED, updated_at="2026-01-01T10:00:00+00:00"))
+    client = app.test_client()
+    assert "Reading the photos" in client.get(f"/leads/{fresh.id}").data.decode() and "was not scanned" not in client.get(f"/leads/{fresh.id}").data.decode()
+    assert "was not scanned" in client.get(f"/leads/{old.id}").data.decode()
+    assert "Reading..." in client.get("/dashboard").data.decode()
