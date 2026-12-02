@@ -278,6 +278,18 @@ def test_product_interested_filter(store):
         assert shown in body and hidden not in body, query
 
 
+def test_organisation_type_checkboxes(store):
+    for number in range(11):
+        store.create_lead(flows.Lead(name=f"School {number}", organisation_type="SCHOOL"))
+    store.create_lead(flows.Lead(name="Some Vendor", organisation_type="VENDOR"))
+    store.create_lead(flows.Lead(name="Blank Type"))
+    client = app.test_client()
+    body = client.get("/dashboard?orgtype=SCHOOL&orgtype=none&per=25").data.decode()
+    assert "School 0" in body and "Blank Type" in body and "Some Vendor" not in body
+    paged = client.get("/dashboard?orgtype=SCHOOL&orgtype=none").data.decode()
+    assert "orgtype=SCHOOL&amp;orgtype=none&amp;page=2" in paged  # every ticked box survives paging
+
+
 def test_lead_page_links_to_the_lead_before_and_after_in_the_list(store):
     ids = [store.create_lead(flows.Lead(name=name, priority="High")).id for name in ("First One", "Second One", "Third One")]
     store.create_lead(flows.Lead(name="Other One", priority="Low"))
