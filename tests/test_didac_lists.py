@@ -290,6 +290,16 @@ def test_organisation_type_checkboxes(store):
     assert "orgtype=SCHOOL&amp;orgtype=none&amp;page=2" in paged  # every ticked box survives paging
 
 
+def test_checked_for_export_filter(store):
+    store.create_lead(flows.Lead(name="Gone Through", export_checked="Yes"))
+    store.create_lead(flows.Lead(name="Still Waiting"))
+    client = app.test_client()
+    yes = client.get("/dashboard?export=yes").data.decode()
+    assert "Gone Through" in yes and "Still Waiting" not in yes
+    no = client.get("/dashboard?export=no").data.decode()
+    assert "Still Waiting" in no and "Gone Through" not in no
+
+
 def test_lead_page_links_to_the_lead_before_and_after_in_the_list(store):
     ids = [store.create_lead(flows.Lead(name=name, priority="High")).id for name in ("First One", "Second One", "Third One")]
     store.create_lead(flows.Lead(name="Other One", priority="Low"))

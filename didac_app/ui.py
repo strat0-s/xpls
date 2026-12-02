@@ -154,6 +154,8 @@ def register(app, get_store, get_config) -> None:
         soon, overdue = (sum(1 for card in cards if demo_state(card["demo_bucket"], today) == state) for state in ("soon", "past"))
         cards_all = cards
         check = args.get("check") == "1"
+        export = args.get("export") if args.get("export") in ("yes", "no") else ""
+        export_counts = Counter("yes" if card["export_checked"] else "no" for card in cards)
         reply_only = args.get("reply") == "1"
         replies_waiting = sum(1 for card in cards if card["replied_at"])
         query = args.get("q", "").strip().lower()
@@ -171,6 +173,8 @@ def register(app, get_store, get_config) -> None:
             cards = [card for card in cards if card["org_type"] in org_types]
         if demo_filter:
             cards = [card for card in cards if card["demo_bucket"] == demo_filter or (demo_filter in ("soon", "past", "later", "none") and (demo_state(card["demo_bucket"], today) or "none") == demo_filter) or (demo_filter == "any" and card["demo_bucket"])]
+        if export:
+            cards = [card for card in cards if card["export_checked"] == (export == "yes")]
         if check:
             cards = [card for card in cards if card["review_reason"]]
         if reply_only:
@@ -190,7 +194,7 @@ def register(app, get_store, get_config) -> None:
         tab = args.get("type") if args.get("type") in {t["key"] for t in tabs} else "all"
         if tab != "all":
             cards = [card for card in cards if card["type"] == tab]
-        return cards, dict(tabs=tabs, tab=tab, q=args.get("q", ""), who=who, prio=prio, by=by, owner=owner, org_types=org_types, org_type_options=[(kind, label, kinds[kind]) for kind, label in (*orbit.ORG_TYPES.items(), ("none", "Not defined")) if kinds[kind]], product=product, product_options=sorted(listed.items(), key=lambda item: item[0].lower()), creators=creators, owners=owners, check=check, demo_filter=demo_filter, week_options=[(week, demo.readable(week), sum(1 for card in cards_all if card["demo_bucket"] == week)) for week in weeks], soon=soon, overdue=overdue, reply_only=reply_only, replies_waiting=replies_waiting, priorities=PRIORITIES,
+        return cards, dict(tabs=tabs, tab=tab, q=args.get("q", ""), who=who, prio=prio, by=by, owner=owner, org_types=org_types, org_type_options=[(kind, label, kinds[kind]) for kind, label in (*orbit.ORG_TYPES.items(), ("none", "Not defined")) if kinds[kind]], product=product, product_options=sorted(listed.items(), key=lambda item: item[0].lower()), creators=creators, owners=owners, check=check, export=export, export_counts=export_counts, demo_filter=demo_filter, week_options=[(week, demo.readable(week), sum(1 for card in cards_all if card["demo_bucket"] == week)) for week in weeks], soon=soon, overdue=overdue, reply_only=reply_only, replies_waiting=replies_waiting, priorities=PRIORITIES,
                            events=list(events.values()), event_id=event_id, needs_check=sum(1 for lead in leads if lead.review_reason), reading=[int(number) for number in args.get("reading", "").split(",") if number.isdigit()])
 
     @app.get("/dashboard")
