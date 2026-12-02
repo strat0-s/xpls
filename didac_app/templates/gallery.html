@@ -9,11 +9,14 @@
     .seg { display: flex; gap: 6px; flex-wrap: wrap; }
     .seg a { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--surf); color: var(--mut); font-weight: 600; text-decoration: none; }
     .seg a:hover { border-color: var(--acc); } .seg a.on { background: var(--soft); color: var(--acc-text); border-color: var(--soft); }
-    .filter { position: relative; } .filter summary { list-style: none; cursor: pointer; height: 34px; gap: 6px; } .filter summary::-webkit-details-marker { display: none; }
-    .filter form { position: absolute; z-index: 5; top: 40px; right: 0; width: 280px; padding: 14px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 8px 24px rgba(42,32,48,.18); }
-    .filter .row { display: flex; gap: 8px; }
-    @media (max-width: 700px) { .filter { width: 100%; } .filter form { position: static; width: 100%; margin-top: 8px; max-height: none; } .filter summary { width: 100%; justify-content: center; } }
-    .kinds { border: 0; padding: 0; margin: 0; max-height: 190px; overflow-y: auto; font-size: 13px; } .kinds label { display: flex; align-items: center; gap: 8px; padding: 3px 0; } .kinds input { width: 16px; height: 16px; flex: none; accent-color: var(--acc); }
+    .bar { position: relative; }
+    .filter summary { list-style: none; cursor: pointer; height: 34px; gap: 6px; } .filter summary::-webkit-details-marker { display: none; }
+    .filter form { position: absolute; z-index: 5; margin-top: 6px; right: 0; width: min(620px, 100%); padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; box-shadow: 0 8px 24px rgba(42,32,48,.18); }
+    .filter select { width: 100%; }
+    .filter .row, .filter .kinds { grid-column: 1 / -1; } .filter .row { display: flex; gap: 8px; }
+    .kinds { border: 0; padding: 0; margin: 0; min-width: 0; font-size: 13px; } .kinds legend { padding: 0; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--mut); }
+    .kinds label { display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 6px 0; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; } .kinds label:has(:checked) { background: var(--soft); color: var(--acc-text); border-color: var(--acc); } .kinds input { width: 15px; height: 15px; flex: none; accent-color: var(--acc); }
+    @media (max-width: 700px) { .filter { width: 100%; } .filter form { position: static; width: 100%; margin-top: 8px; gap: 10px; padding: 12px; } .filter .needs { grid-column: 1 / -1; } .filter summary { width: 100%; justify-content: center; } }
     .needs { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 8px; background: var(--warn); color: var(--warn-ink); font-weight: 600; font-size: 13px; }
     .needs input { width: 18px; height: 18px; accent-color: var(--acc); }
     .search input, .evsel select { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surf); }
@@ -84,12 +87,12 @@
         <select class="t" id="fl-by" name="by"><option value="">Anyone</option>{% for name in creators %}<option {{ 'selected' if by == name }}>{{ name }}</option>{% endfor %}</select></div>
       <div><label class="f" for="fl-owner">Lead owner</label>
         <select class="t" id="fl-owner" name="owner"><option value="">Anyone</option>{% for name in owners %}<option {{ 'selected' if owner == name }}>{{ name }}</option>{% endfor %}<option value="none" {{ 'selected' if owner == 'none' }}>Not set</option></select></div>
-      <fieldset class="kinds"><legend class="f">Organisation type</legend>
-        {% for kind, label, count in org_type_options %}<label><input type="checkbox" name="orgtype" value="{{ kind }}" {{ 'checked' if kind in org_types }}>{{ label }} · {{ count }}</label>{% endfor %}</fieldset>
       <div><label class="f" for="fl-product">Product interested</label>
         <select class="t" id="fl-product" name="product"><option value="">Any</option>{% for name, count in product_options %}<option value="{{ name }}" {{ 'selected' if product == name }}>{{ name }} · {{ count }}</option>{% endfor %}<option value="none" {{ 'selected' if product == 'none' }}>Not set</option></select></div>
       <div><label class="f" for="fl-demo">Demo date</label>
         <select class="t" id="fl-demo" name="demo"><option value="">Any</option><option value="any" {{ 'selected' if demo_filter == 'any' }}>Wants a demo, timescale given</option><option value="soon" {{ 'selected' if demo_filter == 'soon' }}>Coming up (next 2 weeks)</option><option value="past" {{ 'selected' if demo_filter == 'past' }}>Date has passed</option><option value="later" {{ 'selected' if demo_filter == 'later' }}>Later than 2 weeks</option><option value="none" {{ 'selected' if demo_filter == 'none' }}>No timescale written</option>{% for key, label, count in week_options %}<option value="{{ key }}" {{ 'selected' if demo_filter == key }}>{{ label }} · {{ count }}</option>{% endfor %}</select></div>
+      <fieldset class="kinds"><legend class="f">Organisation type</legend>
+        {% for kind, label, count in org_type_options %}<label><input type="checkbox" name="orgtype" value="{{ kind }}" {{ 'checked' if kind in org_types }}>{{ label }} · {{ count }}</label>{% endfor %}</fieldset>
       <label class="needs"><input type="checkbox" name="reply" value="1" {{ 'checked' if reply_only }}>Only leads that texted back ({{ replies_waiting }})</label>
       <label class="needs"><input type="checkbox" name="check" value="1" {{ 'checked' if check }}>Only leads that need checking ({{ needs_check }})</label>
       <div class="row"><button class="btn">Apply</button><a class="btn ghost" href="{{ url_for('gallery', type=tab if tab != 'all' else None, q=q or None, event=request.args.get('event') or None) }}">Clear</a></div>
