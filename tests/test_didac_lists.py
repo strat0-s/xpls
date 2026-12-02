@@ -269,6 +269,15 @@ def test_demo_timescale_filter_and_notice(store):
     assert "Dec 1st week" in client.get("/dashboard").data.decode()
 
 
+def test_product_interested_filter(store):
+    store.create_lead(flows.Lead(name="Kit Buyer", products="SIA; PlayLab"))
+    store.create_lead(flows.Lead(name="No Product"))
+    client = app.test_client()
+    for query, shown, hidden in (("product=PlayLab", "Kit Buyer", "No Product"), ("product=none", "No Product", "Kit Buyer")):
+        body = client.get(f"/dashboard?{query}").data.decode()
+        assert shown in body and hidden not in body, query
+
+
 def test_lead_page_links_to_the_lead_before_and_after_in_the_list(store):
     ids = [store.create_lead(flows.Lead(name=name, priority="High")).id for name in ("First One", "Second One", "Third One")]
     store.create_lead(flows.Lead(name="Other One", priority="Low"))

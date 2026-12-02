@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import secrets
+from collections import Counter
 from dataclasses import fields
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -143,6 +144,8 @@ def register(app, get_store, get_config) -> None:
         creators, owners = sorted({card["by"] for card in cards if card["by"]}, key=str.lower), sorted({card["lead_owner"] for card in cards if card["lead_owner"]}, key=str.lower)
         by = args.get("by") if args.get("by") in creators else ""
         owner = args.get("owner") if args.get("owner") in (*owners, "none") else ""
+        listed = Counter(item for card in cards for item in card["products"])
+        product = args.get("product") if args.get("product") in (*listed, "none") else ""
         today = datetime.now(IST).date()
         weeks = sorted({card["demo_bucket"] for card in cards if card["demo_bucket"]})  # every timescale somebody wrote, to filter on one
         demo_filter = args.get("demo") if args.get("demo") in ("soon", "past", "later", "any", "none", *weeks) else ""
@@ -160,6 +163,8 @@ def register(app, get_store, get_config) -> None:
             cards = [card for card in cards if card["by"] == by]
         if owner:
             cards = [card for card in cards if card["lead_owner"] == ("" if owner == "none" else owner)]
+        if product:
+            cards = [card for card in cards if (not card["products"] if product == "none" else product in card["products"])]
         if demo_filter:
             cards = [card for card in cards if card["demo_bucket"] == demo_filter or (demo_filter in ("soon", "past", "later", "none") and (demo_state(card["demo_bucket"], today) or "none") == demo_filter) or (demo_filter == "any" and card["demo_bucket"])]
         if check:
@@ -181,7 +186,7 @@ def register(app, get_store, get_config) -> None:
         tab = args.get("type") if args.get("type") in {t["key"] for t in tabs} else "all"
         if tab != "all":
             cards = [card for card in cards if card["type"] == tab]
-        return cards, dict(tabs=tabs, tab=tab, q=args.get("q", ""), who=who, prio=prio, by=by, owner=owner, creators=creators, owners=owners, check=check, demo_filter=demo_filter, week_options=[(week, demo.readable(week), sum(1 for card in cards_all if card["demo_bucket"] == week)) for week in weeks], soon=soon, overdue=overdue, reply_only=reply_only, replies_waiting=replies_waiting, priorities=PRIORITIES,
+        return cards, dict(tabs=tabs, tab=tab, q=args.get("q", ""), who=who, prio=prio, by=by, owner=owner, product=product, product_options=sorted(listed.items(), key=lambda item: item[0].lower()), creators=creators, owners=owners, check=check, demo_filter=demo_filter, week_options=[(week, demo.readable(week), sum(1 for card in cards_all if card["demo_bucket"] == week)) for week in weeks], soon=soon, overdue=overdue, reply_only=reply_only, replies_waiting=replies_waiting, priorities=PRIORITIES,
                            events=list(events.values()), event_id=event_id, needs_check=sum(1 for lead in leads if lead.review_reason), reading=[int(number) for number in args.get("reading", "").split(",") if number.isdigit()])
 
     @app.get("/dashboard")
@@ -730,6 +735,7 @@ def lead_card(lead, media: list[dict], members: dict[str, str]) -> dict:
         "unscanned": lead.review_reason == NOT_SCANNED and not reading_now(lead),
         "reading": reading_now(lead),
         "priority": lead.priority,
+        "products": [item for item in lead.products.split("; ") if item],
         "demo_bucket": bucket,
         "demo_when": demo.readable(bucket),
         "demo_mode": mode,
