@@ -290,6 +290,13 @@ def test_organisation_type_checkboxes(store):
     assert "orgtype=SCHOOL&amp;orgtype=none&amp;page=2" in paged  # every ticked box survives paging
 
 
+def test_a_lead_without_a_name_does_not_borrow_the_organisation(store):
+    lead = store.create_lead(flows.Lead(org="Only An Org"))
+    client = app.test_client()
+    assert f"#{lead.event_no}</span> </b><small>Only An Org" in client.get("/dashboard").data.decode()
+    assert "<h1><small" in client.get(f"/leads/{lead.id}").data.decode().replace("<h1> <small", "<h1><small")
+
+
 def test_checked_for_export_filter(store):
     store.create_lead(flows.Lead(name="Gone Through", export_checked="Yes"))
     store.create_lead(flows.Lead(name="Still Waiting"))
@@ -309,6 +316,14 @@ def test_lead_page_links_to_the_lead_before_and_after_in_the_list(store):
     assert f"/leads/{ids[2]}" in page and f"/leads/{ids[0]}" in page
     last = client.get(f"/leads/{ids[0]}").data.decode()  # the oldest of the High leads: only a lead before it, and the Low lead is not in this list
     assert f"/leads/{ids[1]}" in last and f"/leads/{ids[2]}" not in last
+
+
+def test_prev_and_next_stay_after_a_save_takes_the_lead_out_of_the_filter(store):
+    ids = [store.create_lead(flows.Lead(name=name)).id for name in ("First One", "Second One", "Third One")]
+    client = app.test_client()
+    client.get("/dashboard?export=no")
+    saved = client.post(f"/leads/{ids[1]}", data={"csrf": csrf(client), "name": "Second One", "export_checked": "Yes"}, follow_redirects=True).data.decode()
+    assert f'href="/leads/{ids[2]}"' in saved and f'href="/leads/{ids[0]}"' in saved
 
 
 def test_photos_of_another_person_move_to_a_new_lead(store):
@@ -333,3 +348,10 @@ def test_a_lead_being_read_says_so_instead_of_failing(store):
     assert "Reading the photos" in client.get(f"/leads/{fresh.id}").data.decode() and "was not scanned" not in client.get(f"/leads/{fresh.id}").data.decode()
     assert "was not scanned" in client.get(f"/leads/{old.id}").data.decode()
     assert "Reading..." in client.get("/dashboard").data.decode()
+
+
+def test_campaign_names_are_capitalised_without_touching_the_lead():
+    from didac_app.campaign import tidy_name
+
+    assert [tidy_name(name) for name in ("pavan kumar", "k.balamurugan", "CHALLA RAJI REDDY", "S K RAO", "prasanna Sharma")] == ["Pavan Kumar", "K.Balamurugan", "Challa Raji Reddy", "S K Rao", "Prasanna Sharma"]
+    assert tidy_name("RK McDonald") == "RK McDonald" and tidy_name("") == ""

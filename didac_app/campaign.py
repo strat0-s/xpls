@@ -10,6 +10,13 @@ from didac_app.auth import normalize_phone
 COLUMNS = ["display name", "first name", "last name", "phone", "email"]  # what Bird's CSV import maps; no name means a blank first name, so the template's fallback ("Educator") shows
 
 
+def tidy_name(name: str) -> str:
+    """Fix a name typed in all small or all capital letters, for the greeting only: the lead itself is not changed. Initials stay capitals; any other mixed case is left alone."""
+    if not (name[:1].islower() or name.isupper()):
+        return name
+    return " ".join(word.title() if word.islower() or (word.isupper() and (len(word.strip(".")) > 2 or word.rstrip(".") in ("DR", "MR"))) else word for word in name.split())
+
+
 def campaign_rows(store, event_id: int | None) -> tuple[list[list[str]], dict[str, int]]:
     """(rows, counts). counts: leads (all in the event), checked, included, and why checked leads were left out."""
     leads = store.list_leads("event_id = %s", (event_id,)) if event_id else store.list_leads()
@@ -32,7 +39,7 @@ def campaign_rows(store, event_id: int | None) -> tuple[list[list[str]], dict[st
             counts["same number as an earlier lead"] += 1
         else:
             seen.add(phone)
-            name = " ".join(lead.name.split())
+            name = tidy_name(" ".join(lead.name.split()))
             rows.append([name or "Educator", name, "", phone, lead.email.strip().lower()])
             counts["included"] += 1
     return rows, counts

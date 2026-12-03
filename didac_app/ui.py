@@ -222,8 +222,9 @@ def register(app, get_store, get_config) -> None:
         if not link.startswith(("/dashboard", "/?")) and link != "/":
             return None, None
         ids = [card["id"] for card in list_view(MultiDict(parse_qsl(urlsplit(link).query)))[0]]
-        at = ids.index(lead_id) if lead_id in ids else -1
-        return (ids[at - 1] if at > 0 else None), (ids[at + 1] if 0 <= at < len(ids) - 1 else None)
+        # The list is newest first. Placing by id, not by position, keeps both buttons after a save takes this lead out of the filter.
+        newer, older = [i for i in ids if i > lead_id], [i for i in ids if i < lead_id]
+        return (newer[-1] if newer else None), (older[0] if older else None)
 
     @app.route("/leads/new", methods=["GET", "POST"])
     def lead_new():
@@ -687,7 +688,7 @@ def members_by_phone(store) -> dict[str, str]:
 
 
 def display_name(lead) -> str:
-    return lead.name or f"{lead.first_name} {lead.last_name}".strip() or lead.org or lead.phone or "Unnamed lead"
+    return lead.name or f"{lead.first_name} {lead.last_name}".strip()  # no name stays empty: the organisation shown in its place read as if it had been filled in
 
 
 def author(lead, members: dict[str, str]) -> tuple[str, str, bool]:
