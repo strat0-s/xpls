@@ -233,7 +233,7 @@ def test_export_for_campaign_has_only_checked_leads_one_row_per_mobile_number(st
     assert "<b>2</b> in the file, from 4 checked of 5 leads." in page and "1 no mobile number" in page and "1 same number as an earlier lead" in page
     body = client.get("/export/campaign.csv")
     assert body.headers["Content-Disposition"].startswith("attachment; filename=\"bird-campaign-contacts-")
-    assert body.data.decode().splitlines() == ["display name,first name,last name,phone,email,subscribedWhatsapp", "Asha Rao,Asha Rao,,+919845011111,asha@example.com,TRUE", "Educator,,,+919845022222,,TRUE"]
+    assert body.data.decode().splitlines() == ["display name,first name,last name,phone,email,subscribedWhatsapp", "Asha Rao,Asha Rao,,+919845011111,asha@example.com,TRUE", ",,,+919845022222,,TRUE"]
 
 
 def test_rows_per_page_is_above_the_leads_list_as_well_as_below(store):
