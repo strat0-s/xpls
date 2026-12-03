@@ -7,7 +7,7 @@ import io
 from didac_app import followup
 from didac_app.auth import normalize_phone
 
-COLUMNS = ["display name", "first name", "last name", "phone", "email"]  # what Bird's CSV import maps; no name means a blank first name, so the template's fallback ("Educator") shows
+COLUMNS = ["display name", "first name", "last name", "phone", "email", "subscribedWhatsapp"]  # what Bird's CSV import maps; no name means a blank first name, so the template's fallback ("Educator") shows
 
 
 def tidy_name(name: str) -> str:
@@ -40,7 +40,7 @@ def campaign_rows(store, event_id: int | None) -> tuple[list[list[str]], dict[st
         else:
             seen.add(phone)
             name = tidy_name(" ".join(lead.name.split()))
-            rows.append([name or "Educator", name, "", phone, lead.email.strip().lower()])
+            rows.append([name or "Educator", name, "", phone, lead.email.strip().lower(), "TRUE"])  # imports as subscribed; without it Bird campaigns skip the contact
             counts["included"] += 1
     return rows, counts
 
